@@ -1,0 +1,94 @@
+DUAL LANGUAGE SUBTITLES                                      v2.0.0
+Skyrim Special Edition / Anniversary Edition
+====================================================================
+
+Shows the game's text in two languages at once, for learning a language
+while you play:
+
+  * spoken subtitles and the dialogue window
+  * your dialogue choices
+  * item, character, place, spell, perk and quest names (inventory,
+    crafting, enchanting, alchemy, the map, and the crosshair prompt
+    "Take Iron Sword / Железный меч")
+  * quest objectives
+  * books: left page in one language, right page in the other
+  * notes and letters: both texts, one after the other
+  * loading screen tips and message boxes
+
+The first language is the one the game runs in. The second is any other
+language the game ships with. To play in Russian with English as the
+helper, switch the game to Russian in Steam (right-click the game >
+Properties > General > Language) and pick English as the second
+language in the menu.
+
+
+TRANSLATION STYLES (in the menu)
+--------------------------------
+  Grammatically correct   the official translation, as written by the
+                          translators
+  Gloss foreign line      the official translation, plus a word-by-word
+                          meaning of it in your game language
+  Word for word           your game-language line, with each word swapped
+                          for its equivalent in the second language
+
+The word-by-word styles use word lists for English <-> Russian, learned
+from the game's own paired English and Russian text, with the offline
+Argos Translate models (trained on OPUS data) filling in the rest. Being
+word by word, they are rough by nature. Other language pairs fall back
+to the official translation.
+
+
+REQUIREMENTS
+------------
+  * Skyrim SE / AE, game version 1.6 or 1.7 (built and tested on 1.7.104)
+  * SKSE64 for your game version
+  * Address Library for SKSE Plugins
+  * SkyUI, for the settings menu. Without SkyUI the mod still works; change
+    settings in Data\SKSE\Plugins\DualSubs.ini instead.
+
+If you installed version 1.x (no SKSE, loose Strings files), remove it
+first.
+
+
+INSTALL
+-------
+Mod Organizer 2 / Vortex:
+  Install the zip like any other mod and enable it. DualSubs.esp is
+  flagged as light (ESL), so it does not use a load-order slot.
+
+Manual:
+  Extract the zip into   ...\Skyrim Special Edition\Data\
+  and enable DualSubs.esp in the game's Creations / load order menu.
+
+Then turn subtitles on in the game:
+  Settings > Display > Dialogue Subtitles = ON
+                     > General Subtitles  = ON   (NPC chatter around you)
+
+Settings: Esc > Mod Configuration > Dual Subtitles.
+
+
+GOOD TO KNOW
+------------
+* No game text is copied into this mod. It reads both languages' text
+  from your own game files while the game runs.
+* A line that another mod rewrites shows in one language only. For
+  example, the Unofficial Patch's fixed lines have no translation to match.
+* Paid Anniversary Edition Creations are covered when their own files
+  include the second language.
+* Changing the second language or turning a category off applies straight
+  away. Text already on screen updates the next time it is shown.
+* The UI uses the game's own Cyrillic version of its font, which also
+  covers French, German, Italian, Spanish and most of Polish. Japanese and
+  Chinese are not supported as the second language.
+* Conflicts: other mods that replace Interface\fontconfig.txt (font mods).
+  If a font mod wins, its font needs the second language's letters, or
+  that line shows blank.
+* Log file: Documents\My Games\Skyrim Special Edition\SKSE\DualSubs.log
+
+
+UNINSTALL
+---------
+Disable or remove it in your mod manager. Names are changed in memory
+only, never in your saves. Like any mod with a menu, it leaves a small
+unused script record in saves made while it was installed; that is
+harmless.

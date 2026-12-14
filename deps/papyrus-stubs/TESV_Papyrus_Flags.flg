@@ -1,0 +1,13 @@
+/* Skyrim Papyrus user flags, in Caprica's flag-file syntax */
+Flag Hidden 0
+{
+	Script
+	Property
+	Variable
+}
+Flag Conditional 1
+{
+	Script
+	Property
+	Variable
+}
