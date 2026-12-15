@@ -1,6 +1,7 @@
 #include "Papyrus.h"
 
 #include "Gloss.h"
+#include "Interface.h"
 #include "Names.h"
 #include "Settings.h"
 #include "Strings.h"
@@ -38,6 +39,7 @@ namespace ds
 			Translator::Get().Load(GameLanguage(), EffectiveSecondLanguage());
 		}
 		names::Apply();
+		iface::Apply();
 	}
 }
 

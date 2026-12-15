@@ -314,11 +314,11 @@ namespace ds::book
 
 	std::optional<std::string> Layout(RE::GFxValue* a_bookMenu, std::string_view a_text, bool a_isNote)
 	{
-		const auto second = Translator::Get().Translate(Kind::kDLStrings, a_text);
-		if (!second) {
+		const auto found = Translator::Get().Lookup(Kind::kDLStrings, a_text);
+		if (!found.second) {
 			return std::nullopt;
 		}
-		const auto lines = BuildLines(a_text, *second);
+		const auto lines = BuildLines(found.game, *found.second);
 		if (!lines) {
 			return std::nullopt;
 		}

@@ -3,6 +3,7 @@
 #include "Gloss.h"
 #include "Papyrus.h"
 #include "Settings.h"
+#include "Names.h"
 #include "UI.h"
 
 namespace
@@ -24,6 +25,10 @@ namespace
 
 	void OnMessage(SKSE::MessagingInterface::Message* a_msg)
 	{
+		if (a_msg->type == SKSE::MessagingInterface::kPostLoadGame) {
+			ds::names::RepairPlayerName();
+			return;
+		}
 		if (a_msg->type != SKSE::MessagingInterface::kDataLoaded) {
 			return;
 		}
@@ -40,7 +45,7 @@ SKSEPluginLoad(const SKSE::LoadInterface* a_skse)
 {
 	SKSE::Init(a_skse);
 	SetupLog();
-	logger::info("DualSubs {} loaded, game {}", "2.0.0", a_skse->RuntimeVersion().string());
+	logger::info("DualSubs {} loaded, game {}", "2.1.0", a_skse->RuntimeVersion().string());
 	SKSE::GetMessagingInterface()->RegisterListener(OnMessage);
 	SKSE::GetPapyrusInterface()->Register(ds::papyrus::Register);
 	return true;

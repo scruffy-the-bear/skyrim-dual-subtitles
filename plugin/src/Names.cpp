@@ -8,6 +8,8 @@ namespace ds::names
 {
 	namespace
 	{
+		constexpr RE::FormID kPlayerBase = 0x7;
+
 		std::unordered_map<RE::FormID, std::string>           g_names;       // original names
 		std::unordered_map<RE::BGSQuestObjective*, std::string> g_objectives;  // original objective text
 
@@ -59,10 +61,9 @@ namespace ds::names
 		// Sets `a_field` to the composed name (or back to the original); returns true if it changed.
 		bool Update(RE::BSFixedString& a_field, const std::string& a_original, bool a_enabled)
 		{
-			std::string want = a_original;
-			if (a_enabled) {
-				want = Compose(a_original, Translator::Get().Translate(Kind::kStrings, a_original), Field::kName);
-			}
+			// The game-language name, corrected if a mod left it in the second language, plus the translation.
+			const auto  found = Translator::Get().Lookup(Kind::kStrings, a_original);
+			std::string want = a_enabled ? Compose(found.game, found.second, Field::kName) : found.game;
 			const char* cur = a_field.c_str();
 			if (cur && want == cur) {
 				return false;
@@ -89,8 +90,8 @@ namespace ds::names
 					continue;
 				}
 				const int cat = CategoryFor(form->GetFormType());
-				if (cat < 0) {
-					continue;
+				if (cat < 0 || form->GetFormID() == kPlayerBase) {
+					continue;  // the player's name is saved with the game: never change it
 				}
 				if (cat == kQuests) {
 					quests.push_back(form->As<RE::TESQuest>());
@@ -128,5 +129,39 @@ namespace ds::names
 			}
 		}
 		logger::info("Names: {} changed ({} forms, {} objectives tracked)", changed, g_names.size(), g_objectives.size());
+	}
+
+	// Dual Subtitles 2.0.0 renamed the player too, so saves made with it carry names like
+	// "Prisoner / Пленник". Put back the game-language half.
+	void RepairPlayerName()
+	{
+		auto player = RE::PlayerCharacter::GetSingleton();
+		auto base = player ? player->GetActorBase() : nullptr;
+		const char* raw = base ? base->fullName.c_str() : nullptr;
+		if (!raw) {
+			return;
+		}
+		const std::string name(raw);
+		const auto        sep = name.find(" / ");
+		if (sep == std::string::npos) {
+			return;
+		}
+		const std::string left = name.substr(0, sep);
+		const std::string right = name.substr(sep + 3);
+		const auto&       tr = Translator::Get();
+		std::string       keep;
+		if (auto x = tr.Translate(Kind::kStrings, left); x && *x == right) {
+			keep = left;
+		} else if (auto y = tr.Translate(Kind::kStrings, right); y && *y == left) {
+			keep = right;
+		} else if (auto g = tr.Fix(Kind::kStrings, left); g && *g == right) {
+			keep = right;
+		} else if (auto h = tr.Fix(Kind::kStrings, right); h && *h == left) {
+			keep = left;
+		}
+		if (!keep.empty()) {
+			base->fullName = RE::BSFixedString(keep.c_str());
+			logger::info("Player name '{}' restored to '{}'", name, keep);
+		}
 	}
 }

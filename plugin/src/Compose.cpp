@@ -79,7 +79,8 @@ namespace ds
 	std::string Join(const Lines& a_lines, Field a_field)
 	{
 		const auto& s = Settings::Get();
-		const bool  html = a_field == Field::kHtml || a_field == Field::kHtmlFromPlain;
+		const bool  fromPlain = a_field == Field::kHtmlFromPlain || a_field == Field::kHtmlParagraphs;
+		const bool  html = a_field == Field::kHtml || fromPlain;
 		if (a_field == Field::kName || a_field == Field::kNameHtml) {
 			const bool  colour = a_field == Field::kNameHtml;
 			const auto  game = colour ? HtmlEscape(a_lines.game) : a_lines.game;
@@ -101,8 +102,8 @@ namespace ds
 				extra.push_back(a_lines.gloss);
 			}
 		}
-		const std::string      game = a_field == Field::kHtmlFromPlain ? HtmlEscape(a_lines.game) : a_lines.game;
-		const std::string_view sep = html ? "<br>"sv : "\n"sv;
+		const std::string      game = fromPlain ? HtmlEscape(a_lines.game) : a_lines.game;
+		const std::string_view sep = a_field == Field::kHtmlParagraphs ? "<br><br>"sv : html ? "<br>"sv : "\n"sv;
 		std::string            out;
 		if (s.translationAbove) {
 			for (auto& e : extra) {
@@ -122,7 +123,7 @@ namespace ds
 
 	std::string Compose(std::string_view a_game, const std::optional<std::string>& a_second, Field a_field)
 	{
-		const bool escapeGame = a_field == Field::kHtmlFromPlain || a_field == Field::kNameHtml;
+		const bool escapeGame = a_field == Field::kHtmlFromPlain || a_field == Field::kHtmlParagraphs || a_field == Field::kNameHtml;
 		const auto lines = a_second ? BuildLines(a_game, *a_second) : std::nullopt;
 		if (lines) {
 			return Join(*lines, a_field);

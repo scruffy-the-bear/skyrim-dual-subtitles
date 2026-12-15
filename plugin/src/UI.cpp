@@ -2,6 +2,7 @@
 
 #include "Book.h"
 #include "Compose.h"
+#include "Interface.h"
 #include "Settings.h"
 #include "Strings.h"
 
@@ -80,17 +81,18 @@ namespace ds::ui
 				if (const auto p = a_text.find(kSpeakerEnd); p != std::string_view::npos && p < 300) {
 					const auto prefix = a_text.substr(0, p + kSpeakerEnd.size());
 					const auto rest = a_text.substr(p + kSpeakerEnd.size());
-					return std::string(prefix) + Compose(rest, tr.Translate(Kind::kILStrings, rest), a_field);
+					const auto f = tr.Lookup(Kind::kILStrings, rest);
+					return std::string(prefix) + Compose(f.game, f.second, a_field);
 				}
 			}
-			if (auto x = tr.Translate(Kind::kILStrings, a_text)) {
-				return Compose(a_text, x, a_field);
+			if (auto f = tr.Lookup(Kind::kILStrings, a_text); f.second) {
+				return Compose(f.game, f.second, a_field);
 			}
 			for (auto p = a_text.find(": "); p != std::string_view::npos && p < 200; p = a_text.find(": ", p + 1)) {
 				const auto rest = a_text.substr(p + 2);
-				if (auto x = tr.Translate(Kind::kILStrings, rest)) {
+				if (auto f = tr.Lookup(Kind::kILStrings, rest); f.second) {
 					const auto prefix = a_text.substr(0, p + 2);
-					return (a_field == Field::kHtmlFromPlain ? HtmlEscape(prefix) : std::string(prefix)) + Compose(rest, x, a_field);
+					return (a_field == Field::kHtmlFromPlain ? HtmlEscape(prefix) : std::string(prefix)) + Compose(f.game, f.second, a_field);
 				}
 			}
 			return a_field == Field::kHtmlFromPlain ? HtmlEscape(a_text) : std::string(a_text);
@@ -134,10 +136,10 @@ namespace ds::ui
 			for (std::size_t i = 0; i + 2 < a_args.size(); i += 3) {
 				if (auto t = StrArg(a_args, i)) {
 					LogSample("topic", *t);
-					const auto x = Translator::Get().Translate(Kind::kStrings, *t);
-					auto       plain = Compose(*t, x, Field::kName);
+					const auto f = Translator::Get().Lookup(Kind::kStrings, *t);
+					auto       plain = Compose(f.game, f.second, Field::kName);
 					if (plain != *t) {
-						g_topicHtml[plain] = Compose(*t, x, Field::kNameHtml);
+						g_topicHtml[plain] = Compose(f.game, f.second, Field::kNameHtml);
 					}
 					SetStr(a_args[i], a_st, std::move(plain));
 				}
@@ -205,11 +207,11 @@ namespace ds::ui
 		{
 			if (auto t = StrArg(a_args, 0); t && Settings::Get().On(kLoading)) {
 				LogSample("loading", *t);
-				const auto x = Translator::Get().Translate(Kind::kDLStrings, *t);
+				const auto        f = Translator::Get().Lookup(Kind::kDLStrings, *t);
 				const std::string original(*t);
-				auto              plain = Compose(original, x, Field::kPlain);
+				auto              plain = Compose(f.game, f.second, Field::kPlain);
 				if (plain != original) {
-					a_post = HtmlInto("LoadingText", Compose(original, x, Field::kHtmlFromPlain));
+					a_post = HtmlInto("LoadingText", Compose(f.game, f.second, Field::kHtmlFromPlain));
 				}
 				SetStr(a_args[0], a_st, std::move(plain));
 			}
@@ -221,16 +223,92 @@ namespace ds::ui
 			if (auto t = StrArg(a_args, 0); t && Settings::Get().On(kMessages)) {
 				const bool html = a_args.size() > 1 && a_args[1].IsBool() && a_args[1].GetBool();
 				LogSample("message", *t);
-				const auto x = Translator::Get().TranslateAny(*t);
-				if (!x) {
+				const auto f = Translator::Get().LookupAny(*t);
+				if (!f.second) {
 					return;  // leave untouched messages exactly as the game made them
 				}
-				SetStr(a_args[0], a_st, Compose(*t, x, html ? Field::kHtml : Field::kHtmlFromPlain));
+				SetStr(a_args[0], a_st, Compose(f.game, f.second, html ? Field::kHtml : Field::kHtmlFromPlain));
 				if (a_args.size() > 1) {
 					a_args[1].SetBoolean(true);
 				} else {
 					a_args.emplace_back(true);
 				}
+			}
+		}
+
+		// Names in a list the menu receives as flat arguments: (text, x, y, text, x, y, ...).
+		// "$..." entries go through the game's interface translation and are left alone.
+		void ListNames(Args& a_args, Storage& a_st, std::size_t a_stride, const char* a_where)
+		{
+			for (std::size_t i = 0; i < a_args.size(); i += a_stride) {
+				if (auto t = StrArg(a_args, i); t && !t->starts_with('$')) {
+					LogSample(a_where, *t);
+					const auto f = Translator::Get().Lookup(Kind::kStrings, *t);
+					auto       out = Compose(f.game, f.second, Field::kName);
+					if (out != *t) {
+						SetStr(a_args[i], a_st, std::move(out));
+					}
+				}
+			}
+		}
+
+		// Character creation: race list (name, description, equipState), the race shown at the
+		// bottom, the category tabs (text, flag) and the sliders (text + 7 numbers).
+		void RaceList(RE::GFxFunctionHandler::Params&, Args& a_args, Storage& a_st, Post&)
+		{
+			if (Settings::Get().On(kInterface)) {
+				ListNames(a_args, a_st, 3, "race");
+			}
+		}
+
+		void RaceName(RE::GFxFunctionHandler::Params&, Args& a_args, Storage& a_st, Post&)
+		{
+			if (Settings::Get().On(kInterface)) {
+				ListNames(a_args, a_st, 1, "race");
+			}
+		}
+
+		void RaceCategories(RE::GFxFunctionHandler::Params&, Args& a_args, Storage& a_st, Post&)
+		{
+			if (Settings::Get().On(kInterface)) {
+				ListNames(a_args, a_st, 2, "racemenu");
+			}
+		}
+
+		void RaceSliders(RE::GFxFunctionHandler::Params&, Args& a_args, Storage& a_st, Post&)
+		{
+			if (Settings::Get().On(kInterface)) {
+				ListNames(a_args, a_st, 8, "slider");
+			}
+		}
+
+		// TextField.SetText(text) on a description field the menu fills as plain text: the
+		// translation goes below as its own paragraph, in colour, so the field becomes HTML.
+		template <Kind K, Category C>
+		void DescriptionField(RE::GFxFunctionHandler::Params& a_params, Args& a_args, Storage& a_st, Post&)
+		{
+			if (!Settings::Get().On(C) || !a_params.thisPtr) {
+				return;
+			}
+			const auto t = StrArg(a_args, 0);
+			if (!t || (a_args.size() > 1 && a_args[1].IsBool() && a_args[1].GetBool())) {
+				return;
+			}
+			LogSample("description", *t);
+			const auto f = Translator::Get().Lookup(K, *t);
+			if (!f.second) {
+				return;
+			}
+			auto html = Compose(f.game, f.second, Field::kHtmlParagraphs);
+			if (html == HtmlEscape(*t)) {
+				return;
+			}
+			SetStr(a_args[0], a_st, std::move(html));
+			a_params.thisPtr->SetMember("html", RE::GFxValue(true));
+			if (a_args.size() > 1) {
+				a_args[1].SetBoolean(true);
+			} else {
+				a_args.emplace_back(true);
 			}
 		}
 
@@ -284,11 +362,20 @@ namespace ds::ui
 			Target{ RE::BookMenu::MENU_NAME, "_root.BookMenu_mc", "SetBookText", &BookText },
 			Target{ RE::LoadingMenu::MENU_NAME, "_root.Menu_mc", "SetLoadingText", &LoadingText },
 			Target{ RE::MessageBoxMenu::MENU_NAME, "_root.MessageMenu", "SetMessage", &MessageText },
+			Target{ RE::RaceSexMenu::MENU_NAME, "_root.RaceSexMenuBaseInstance.RaceSexPanelsInstance", "SetRaceList", &RaceList },
+			Target{ RE::RaceSexMenu::MENU_NAME, "_root.RaceSexMenuBaseInstance.RaceSexPanelsInstance", "SetRaceText", &RaceName },
+			Target{ RE::RaceSexMenu::MENU_NAME, "_root.RaceSexMenuBaseInstance.RaceSexPanelsInstance", "SetCategoriesList", &RaceCategories },
+			Target{ RE::RaceSexMenu::MENU_NAME, "_root.RaceSexMenuBaseInstance.RaceSexPanelsInstance", "SetSliders", &RaceSliders },
+			Target{ RE::RaceSexMenu::MENU_NAME, "_root.RaceSexMenuBaseInstance.RaceSexPanelsInstance.RaceDescriptionInstance.RaceTextInstance",
+				"SetText", &DescriptionField<Kind::kDLStrings, kInterface> },
+			Target{ RE::JournalMenu::MENU_NAME, "_root.QuestJournalFader.Menu_mc.QuestsFader.Page_mc.DescriptionText",
+				"SetText", &DescriptionField<Kind::kDLStrings, kQuests> },
 		};
 
-		constexpr std::array<std::string_view, 5> kMenus{
+		constexpr std::array<std::string_view, 7> kMenus{
 			RE::HUDMenu::MENU_NAME, RE::DialogueMenu::MENU_NAME, RE::BookMenu::MENU_NAME,
-			RE::LoadingMenu::MENU_NAME, RE::MessageBoxMenu::MENU_NAME
+			RE::LoadingMenu::MENU_NAME, RE::MessageBoxMenu::MENU_NAME, RE::RaceSexMenu::MENU_NAME,
+			RE::JournalMenu::MENU_NAME
 		};
 
 		void InstallOn(std::string_view a_menu, RE::GFxMovieView* a_movie)
@@ -359,6 +446,7 @@ namespace ds::ui
 			RE::BSEventNotifyControl ProcessEvent(const RE::MenuOpenCloseEvent* a_event, RE::BSTEventSource<RE::MenuOpenCloseEvent>*) override
 			{
 				if (a_event && a_event->opening) {
+					SKSE::GetTaskInterface()->AddTask([]() { iface::Refresh(); });  // mods' menu text loads late
 					const std::string_view name = a_event->menuName.c_str();
 					for (auto m : kMenus) {
 						if (m == name) {

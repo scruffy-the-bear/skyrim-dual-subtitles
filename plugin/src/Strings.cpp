@@ -192,6 +192,11 @@ namespace ds
 		constexpr std::array<std::string_view, 3> kExt{ "strings", "dlstrings", "ilstrings" };
 	}
 
+	std::unique_ptr<std::string> ReadDataFile(const std::string& a_path)
+	{
+		return ReadGameFile(a_path);
+	}
+
 	Translator& Translator::Get()
 	{
 		static Translator t;
@@ -215,6 +220,8 @@ namespace ds
 		for (auto& t : tables_) {
 			t.exact.clear();
 			t.tagged.clear();
+			t.fix.clear();
+			t.fixTagged.clear();
 		}
 		gameLang_ = a_gameLang;
 		secondLang_ = a_secondLang;
@@ -271,6 +278,7 @@ namespace ds
 							table.tagged.push_back(std::move(t));
 						}
 					}
+					AddFix(table, xv, gv);
 				}
 				// Vanilla spoken lines never contain line breaks; v1 of this mod added them.
 				const auto withBreaks = std::ranges::count_if(game, [](const auto& e) { return e.second.find('\n') != std::string_view::npos; });
@@ -303,11 +311,16 @@ namespace ds
 		if (!std::filesystem::is_directory(dir, ec)) {
 			return 0;
 		}
-		const auto  suffix = std::format(".{}_{}.tsv", kLangFiles[gameLang_], kLangFiles[secondLang_]);
+		// <plugin>.<game>_<second>.tsv translates the mod's text; <plugin>.<second>_<game>.tsv is the
+		// other way round: the mod's text is in the second language and the file gives the game's.
+		const auto  forward = std::format(".{}_{}.tsv", kLangFiles[gameLang_], kLangFiles[secondLang_]);
+		const auto  backward = std::format(".{}_{}.tsv", kLangFiles[secondLang_], kLangFiles[gameLang_]);
 		std::size_t added = 0;
 		for (const auto& entry : std::filesystem::directory_iterator(dir, ec)) {
-			const auto name = entry.path().filename().string();
-			if (!name.ends_with(suffix)) {
+			auto name = entry.path().filename().string();
+			std::ranges::transform(name, name.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+			const bool isForward = name.ends_with(forward);
+			if (!isForward && !name.ends_with(backward)) {
 				continue;
 			}
 			std::ifstream     in(entry.path(), std::ios::binary);
@@ -338,7 +351,11 @@ namespace ds
 					continue;
 				}
 				auto& table = tables_[k];
-				if (table.exact.emplace(en, xl).second) {  // the game's own tables win
+				if (!isForward) {
+					if (!table.exact.contains(en) && AddFix(table, en, xl)) {
+						++n;
+					}
+				} else if (table.exact.emplace(en, xl).second) {  // the game's own tables win
 					++n;
 					Tagged t;
 					if (SplitTags(en, t.lits, t.tags) && MakePattern(t.lits, t.tags)) {
@@ -348,15 +365,15 @@ namespace ds
 				}
 			}
 			buffers_.push_back(std::move(buf));
-			logger::info("  mods/{}: {} lines", name, n);
+			logger::info("  mods/{}: {} lines{}", name, n, isForward ? "" : " (shown in the game language)");
 			added += n;
 		}
 		return added;
 	}
 
-	std::optional<std::string> Translator::MatchTagged(const Table& a_table, std::string_view a_text) const
+	std::optional<std::string> Translator::MatchTagged(const std::vector<Tagged>& a_patterns, std::string_view a_text) const
 	{
-		for (const auto& t : a_table.tagged) {
+		for (const auto& t : a_patterns) {
 			const auto& first = t.lits.front();
 			const auto& last = t.lits.back();
 			if (a_text.size() < first.size() + last.size() || !a_text.starts_with(first) || !a_text.ends_with(last)) {
@@ -431,7 +448,7 @@ namespace ds
 		if (const auto it = table.exact.find(key); it != table.exact.end()) {
 			return std::string(it->second);
 		}
-		return MatchTagged(table, key);
+		return MatchTagged(table.tagged, key);
 	}
 
 	std::optional<std::string> Translator::TranslateAny(std::string_view a_text) const
@@ -442,5 +459,59 @@ namespace ds
 			}
 		}
 		return std::nullopt;
+	}
+
+	bool Translator::AddFix(Table& a_table, std::string_view a_second, std::string_view a_game)
+	{
+		if (!a_table.fix.emplace(a_second, a_game).second) {
+			return false;
+		}
+		Tagged t;
+		if (SplitTags(a_second, t.lits, t.tags) && MakePattern(t.lits, t.tags)) {
+			t.target = a_game;
+			a_table.fixTagged.push_back(std::move(t));
+		}
+		return true;
+	}
+
+	std::optional<std::string> Translator::Fix(Kind a_kind, std::string_view a_text) const
+	{
+		std::shared_lock l(lock_);
+		if (!ready_) {
+			return std::nullopt;
+		}
+		const auto& table = tables_[static_cast<int>(a_kind)];
+		const auto  key = TrimView(a_text);
+		if (key.empty()) {
+			return std::nullopt;
+		}
+		if (const auto it = table.fix.find(key); it != table.fix.end()) {
+			return std::string(it->second);
+		}
+		return MatchTagged(table.fixTagged, key);
+	}
+
+	Found Translator::Lookup(Kind a_kind, std::string_view a_text) const
+	{
+		if (auto x = Translate(a_kind, a_text)) {
+			return { std::string(a_text), std::move(x) };
+		}
+		if (auto g = Fix(a_kind, a_text)) {
+			return { std::move(*g), std::string(TrimView(a_text)) };
+		}
+		return { std::string(a_text), std::nullopt };
+	}
+
+	Found Translator::LookupAny(std::string_view a_text) const
+	{
+		if (auto x = TranslateAny(a_text)) {
+			return { std::string(a_text), std::move(x) };
+		}
+		for (auto k : { Kind::kStrings, Kind::kDLStrings, Kind::kILStrings }) {
+			if (auto g = Fix(k, a_text)) {
+				return { std::move(*g), std::string(TrimView(a_text)) };
+			}
+		}
+		return { std::string(a_text), std::nullopt };
 	}
 }

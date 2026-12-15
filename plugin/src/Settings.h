@@ -32,11 +32,13 @@ namespace ds
 		kMessages,
 		kQuests,
 		kMagic,
+		kInterface,
 		kCategoryCount
 	};
 	inline constexpr std::array<std::string_view, kCategoryCount> kCategoryNames{
 		"Subtitles", "Dialogue options", "Items & objects", "Character names", "Places",
-		"Books & notes", "Loading screens", "Messages & popups", "Quests", "Magic, perks & skills"
+		"Books & notes", "Loading screens", "Messages & popups", "Quests", "Magic, perks & skills",
+		"Menus & character creation"
 	};
 
 	struct Settings

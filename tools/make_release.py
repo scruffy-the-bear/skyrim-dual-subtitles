@@ -28,7 +28,7 @@ import build_mod  # noqa: E402
 import make_esp  # noqa: E402
 from bsa import BSA  # noqa: E402
 
-VERSION = "2.0.0"
+VERSION = "2.1.0"
 STAGE = os.path.join(ROOT, "build", "release")
 DEPS = os.path.join(ROOT, "deps")
 

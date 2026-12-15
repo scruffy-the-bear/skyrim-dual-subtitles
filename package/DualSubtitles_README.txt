@@ -1,4 +1,4 @@
-DUAL LANGUAGE SUBTITLES                                      v2.0.0
+DUAL LANGUAGE SUBTITLES                                      v2.1.0
 Skyrim Special Edition / Anniversary Edition
 ====================================================================
 
@@ -71,8 +71,17 @@ GOOD TO KNOW
 ------------
 * No game text is copied into this mod. It reads both languages' text
   from your own game files while the game runs.
-* A line that another mod rewrites shows in one language only. For
-  example, the Unofficial Patch's fixed lines have no translation to match.
+* Mods without a translation (Alternate Start, the Unofficial Patch...)
+  show their own text in one language only. modtables.bat from the
+  source package builds tables for the mods in your load order: edited
+  Bethesda lines get the official translation, new text an offline
+  machine translation. With them, a Russian game also shows Russian
+  instead of the mods' leftover English, with the English underneath.
+* Menus & character creation: the pause menu, tabs, buttons and race
+  descriptions in both languages. Long words can make some tab headers
+  tight; turn the category off in the menu if that bothers you.
+* Your character's own name is never changed. Saves made with 2.0.0,
+  which renamed the character "Prisoner / Пленник", are fixed on load.
 * Paid Anniversary Edition Creations are covered when their own files
   include the second language.
 * Changing the second language or turning a category off applies straight
