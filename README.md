@@ -88,3 +88,16 @@ These aren't in the repository (size or licence). Put them under `deps/`:
 | `deps/papyrus-stubs/SKI_PlayerLoadGameAlias.psc` | copy it from `deps/skyui-sdk/` |
 | `deps/argos-models/en_ru`, `ru_en` | unzip `translate-en_ru-1_9.argosmodel` / `translate-ru_en-1_9.argosmodel` from the Argos Translate package index |
 | `deps/pyenv/` | made automatically by `dict.bat`, `modtables.bat` or `gloss.bat` |
+
+## Licence
+
+Copyright (C) 2026 scruffy-the-bear
+
+Dual Language Subtitles is free software: you can redistribute it and/or modify it under the terms of the
+GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version. It is distributed in the hope that it will be useful, but WITHOUT ANY
+WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See
+[LICENSE.txt](LICENSE.txt) for the full text.
+
+The SKSE plugin is built on [CommonLibSSE-NG](https://github.com/alandtse/CommonLibVR) (GPL-3.0), which is why
+the whole mod is GPL-3.0.
