@@ -63,7 +63,7 @@ Optional paid alternative with Claude: `.\gloss.bat estimate`, then `pilot --yes
 | `tools/make_esp.py`, `tools/esp.py` | writes `DualSubs.esp` (ESL quest hosting the MCM) |
 | `tools/make_dict.py`, `dict.bat` | free offline dictionaries: game-text word alignment + Argos Translate |
 | `tools/gloss_overrides_*.tsv` | hand-written glosses that win over both |
-| `tools/make_mod_tables.py`, `modtables.bat` | translation tables for English-only mods in the load order (Alternate Start, the Unofficial Patch): edited vanilla text gets the official translation through the original record's string ID; new text goes through Argos sentence by sentence. Writes `Data/SKSE/Plugins/DualSubs/mods/<plugin>.english_russian.tsv` in the game, which the DLL loads. Per-user: not shipped |
+| `tools/make_mod_tables.py`, `modtables.bat` | translation tables for English-only mods in the load order (Alternate Start, the Unofficial Patch): edited vanilla text gets the official translation through the original record's string ID; new text goes through Argos sentence by sentence. Writes `Data/SKSE/Plugins/DualSubs/mods/<plugin>.english_russian.tsv` in the game, which the DLL loads; `--zip FILE` packs them as a separate mod for Vortex/MO2 instead. Per-user: not shipped (it contains the game's text). Lightly edited lines don't need it: the DLL near-matches them (`Near.cpp`) |
 | `tools/check_match.py` | replays the DLL's tag-tolerant matcher on a logged text, offline |
 | `tools/make_gloss.py`, `gloss.bat` | optional paid alternative: word lists via Claude Message Batches |
 | `tools/bsa.py`, `tools/strings_file.py` | BSA (v105, LZ4) and string-table reader |

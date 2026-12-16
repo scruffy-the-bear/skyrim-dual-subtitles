@@ -1,4 +1,4 @@
-DUAL LANGUAGE SUBTITLES                                      v2.1.0
+DUAL LANGUAGE SUBTITLES                                      v2.2.1
 Skyrim Special Edition / Anniversary Edition
 ====================================================================
 
@@ -6,7 +6,8 @@ Shows the game's text in two languages at once, for learning a language
 while you play:
 
   * spoken subtitles and the dialogue window
-  * your dialogue choices
+  * your dialogue choices (the highlighted one shows its translation,
+    so the list stays as long as in the plain game)
   * item, character, place, spell, perk and quest names (inventory,
     crafting, enchanting, alchemy, the map, and the crosshair prompt
     "Take Iron Sword / Железный меч")
@@ -26,10 +27,20 @@ TRANSLATION STYLES (in the menu)
 --------------------------------
   Grammatically correct   the official translation, as written by the
                           translators
-  Gloss foreign line      the official translation, plus a word-by-word
-                          meaning of it in your game language
+  Gloss foreign line      the official translation, plus a third line
+                          spelling out one of the lines word by word
+                          ("Gloss line explains" in the menu): the
+                          translation, in your game language (default),
+                          or the game line, in the second language
   Word for word           your game-language line, with each word swapped
                           for its equivalent in the second language
+
+PAUSE TO READ
+-------------
+Press K (change it in the menu) to freeze the game, like the console's
+"tfc 1", with the subtitles and the conversation window still on
+screen. Press it again to continue. It does nothing while a menu that
+already pauses the game is open.
 
 The word-by-word styles use word lists for English <-> Russian, learned
 from the game's own paired English and Russian text, with the offline
@@ -53,12 +64,22 @@ first.
 INSTALL
 -------
 Mod Organizer 2 / Vortex:
-  Install the zip like any other mod and enable it. DualSubs.esp is
-  flagged as light (ESL), so it does not use a load-order slot.
+  Install the zip like any other mod. The installer asks which two
+  languages you will use, to pick the right font:
+    English and Russian ............ the game's Cyrillic font
+    English, French, German,
+    Italian or Spanish ............. the game's own font (nothing added)
+    Polish ......................... the game's Polish font
+  Then enable it. DualSubs.esp is flagged as light (ESL), so it does
+  not use a load-order slot. If you change languages later, reinstall
+  and choose again; the mod's menu shows "Font: Needs changing" when the
+  font doesn't suit your languages.
 
 Manual:
-  Extract the zip into   ...\Skyrim Special Edition\Data\
-  and enable DualSubs.esp in the game's Creations / load order menu.
+  Copy the contents of the zip's Core folder into
+  ...\Skyrim Special Edition\Data\ . For English and Russian also copy
+  Fonts\Cyrillic's contents there; for Polish, Fonts\Polish's. Enable
+  DualSubs.esp in the game's Creations / load order menu.
 
 Then turn subtitles on in the game:
   Settings > Display > Dialogue Subtitles = ON
@@ -71,12 +92,12 @@ GOOD TO KNOW
 ------------
 * No game text is copied into this mod. It reads both languages' text
   from your own game files while the game runs.
-* Mods without a translation (Alternate Start, the Unofficial Patch...)
-  show their own text in one language only. modtables.bat from the
-  source package builds tables for the mods in your load order: edited
-  Bethesda lines get the official translation, new text an offline
-  machine translation. With them, a Russian game also shows Russian
-  instead of the mods' leftover English, with the English underneath.
+* Lines another mod lightly edited (the Unofficial Patch's typo fixes)
+  are recognised as the original line and get its official translation.
+  Text a mod adds itself (Alternate Start) has no translation to show.
+  modtables.bat in the source code builds machine translations for the
+  mods in your load order; with them a Russian game also shows Russian
+  instead of those mods' English, with the English underneath.
 * Menus & character creation: the pause menu, tabs, buttons and race
   descriptions in both languages. Long words can make some tab headers
   tight; turn the category off in the menu if that bothers you.
@@ -86,13 +107,16 @@ GOOD TO KNOW
   include the second language.
 * Changing the second language or turning a category off applies straight
   away. Text already on screen updates the next time it is shown.
-* The UI uses the game's own Cyrillic version of its font, which also
-  covers French, German, Italian, Spanish and most of Polish. Japanese and
-  Chinese are not supported as the second language.
+* Fonts: no font in the game has both Cyrillic and accented Latin
+  letters. The Cyrillic one draws é, è, ñ, ü as Cyrillic letters (é as
+  й), so Russian pairs best with English. Japanese and Chinese are not
+  supported as the second language.
 * Conflicts: other mods that replace Interface\fontconfig.txt (font mods).
   If a font mod wins, its font needs the second language's letters, or
   that line shows blank.
 * Log file: Documents\My Games\Skyrim Special Edition\SKSE\DualSubs.log
+  For a bug report, turn on Troubleshooting > Detailed log in the menu,
+  repeat the problem, and attach the log.
 
 
 UNINSTALL

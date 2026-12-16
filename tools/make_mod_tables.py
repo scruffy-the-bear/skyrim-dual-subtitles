@@ -353,11 +353,17 @@ def main():
     ap.add_argument("plugins", nargs="*")
     ap.add_argument("--game")
     ap.add_argument("--out", help="output folder (default: the game's Data/SKSE/Plugins/DualSubs/mods)")
+    ap.add_argument("--zip", metavar="FILE", help="write the tables into this zip instead, to install with "
+                    "Vortex or MO2 as a mod of its own (for your own game only: it contains the game's text)")
+    ap.add_argument("--zip-only", action="store_true", help="just zip the tables already in --out")
     a = ap.parse_args()
     sys.stdout.reconfigure(encoding="utf-8")
     from build_mod import find_game_dir
     data = os.path.join(a.game or find_game_dir(), "Data")
-    out_dir = a.out or os.path.join(data, "SKSE", "Plugins", "DualSubs", "mods")
+    out_dir = a.out or (os.path.join(ROOT, "build", "modtables") if a.zip else
+                        os.path.join(data, "SKSE", "Plugins", "DualSubs", "mods"))
+    if a.zip_only:
+        return write_zip(out_dir, a.zip)
     plugins = a.plugins or [p for p in enabled_plugins() if os.path.exists(os.path.join(data, p))]
     plugins = [p for p in plugins if p.lower() != "dualsubs.esp"]
     if not plugins:
@@ -366,6 +372,20 @@ def main():
     mt = MT()
     for p in plugins:
         build(data, p, tables, mt, out_dir)
+    if a.zip:
+        write_zip(out_dir, a.zip)
+
+
+def write_zip(out_dir, zip_path):
+    import zipfile
+    files = sorted(f for f in os.listdir(out_dir) if f.endswith(".tsv")) if os.path.isdir(out_dir) else []
+    if not files:
+        sys.exit(f"No tables in {out_dir}")
+    os.makedirs(os.path.dirname(os.path.abspath(zip_path)), exist_ok=True)
+    with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as z:
+        for f in files:
+            z.write(os.path.join(out_dir, f), f"SKSE/Plugins/DualSubs/mods/{f}")
+    say(f"-> {zip_path}: {len(files)} tables. Install it as a separate mod; don't share it (it contains the game's text).")
 
 
 if __name__ == "__main__":

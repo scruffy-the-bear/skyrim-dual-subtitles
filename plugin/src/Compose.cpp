@@ -30,8 +30,15 @@ namespace ds
 			break;
 		case Mode::kGloss:
 			lines.second = a_second;
-			if (gl.Has(x, g)) {
+			if (s.glossOfGame) {  // the game line word by word, in the second language
+				if (gl.Has(g, x)) {
+					lines.gloss = gl.Apply(a_game, g, x);
+				}
+			} else if (gl.Has(x, g)) {  // the translation word by word, in the game language
 				lines.gloss = gl.Apply(a_second, x, g);
+			}
+			if (lines.gloss == lines.game || lines.gloss == lines.second) {
+				lines.gloss.clear();
 			}
 			break;
 		default:
@@ -80,21 +87,22 @@ namespace ds
 	{
 		const auto& s = Settings::Get();
 		const bool  fromPlain = a_field == Field::kHtmlFromPlain || a_field == Field::kHtmlParagraphs;
-		const bool  html = a_field == Field::kHtml || fromPlain;
+		const bool  html = a_field == Field::kHtml || a_field == Field::kHtmlBoth || fromPlain;
+		const auto  esc = [&](const std::string& a_s) { return a_field == Field::kHtmlBoth ? a_s : HtmlEscape(a_s); };
 		if (a_field == Field::kName || a_field == Field::kNameHtml) {
 			const bool  colour = a_field == Field::kNameHtml;
 			const auto  game = colour ? HtmlEscape(a_lines.game) : a_lines.game;
 			std::string second = colour ? std::format("<font color='{}'>{}</font>", s.color, HtmlEscape(a_lines.second)) : a_lines.second;
-			if (!a_lines.gloss.empty() && a_lines.gloss != a_lines.game) {
+			if (!a_lines.gloss.empty()) {
 				second += colour ? std::format(" <font color='{}'>({})</font>", s.glossColor, HtmlEscape(a_lines.gloss)) : " (" + a_lines.gloss + ")";
 			}
 			return s.translationAbove ? second + " / " + game : game + " / " + second;
 		}
 		std::vector<std::string> extra;
 		if (html) {
-			extra.push_back(std::format("<font color='{}'>{}</font>", s.color, HtmlEscape(a_lines.second)));
+			extra.push_back(std::format("<font color='{}'>{}</font>", s.color, esc(a_lines.second)));
 			if (!a_lines.gloss.empty()) {
-				extra.push_back(std::format("<font color='{}'>{}</font>", s.glossColor, HtmlEscape(a_lines.gloss)));
+				extra.push_back(std::format("<font color='{}'>{}</font>", s.glossColor, esc(a_lines.gloss)));
 			}
 		} else {
 			extra.push_back(a_lines.second);

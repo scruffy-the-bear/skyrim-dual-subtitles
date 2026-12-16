@@ -46,6 +46,9 @@ namespace ds
 		int                                 secondLang{ -1 };  // -1 = automatic (Russian, or English when playing in Russian)
 		Mode                                mode{ Mode::kGrammatical };
 		bool                                translationAbove{ false };
+		bool                                glossOfGame{ false };  // Gloss style: gloss the game line (in the second language) instead of the translation
+		int                                 pauseKey{ 0x25 };      // DirectInput scan code; K. 0 = off
+		bool                                detailedLog{ false };  // log every text the menus send, for bug reports
 		std::array<bool, kCategoryCount>    categories{};
 		std::string                         color{ "#D8C9A3" };
 		std::string                         glossColor{ "#9FC3D8" };

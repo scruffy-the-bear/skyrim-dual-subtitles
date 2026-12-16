@@ -323,7 +323,9 @@ namespace ds::book
 			return std::nullopt;
 		}
 		// Gloss mode: foreign text on the left, its word-by-word meaning on the right.
-		std::string left = lines->gloss.empty() ? lines->game : lines->second;
+		// Gloss of the game line: game text on the left, its word-by-word rendering on the right.
+		const bool  glossTranslation = !lines->gloss.empty() && !Settings::Get().glossOfGame;
+		std::string left = glossTranslation ? lines->second : lines->game;
 		std::string right = lines->gloss.empty() ? lines->second : lines->gloss;
 		if (Settings::Get().translationAbove) {
 			std::swap(left, right);

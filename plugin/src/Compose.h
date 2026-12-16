@@ -8,6 +8,7 @@ namespace ds
 		kHtml,           // htmlText, and the game line is already HTML (HUD subtitles)
 		kHtmlFromPlain,  // htmlText, but the game line arrived as plain text: escape it first
 		kHtmlParagraphs, // the same, with a blank line before the translation (long descriptions)
+		kHtmlBoth,       // htmlText, and both lines are HTML already (item effects with styled numbers)
 		kPlain,          // text: lines joined with a newline, no markup
 		kName,           // a single-line name: "Iron Sword / Железный меч"
 		kNameHtml,       // the same, as HTML with the translation coloured

@@ -1,5 +1,7 @@
 #pragma once
 
+#include "Near.h"
+
 namespace ds
 {
 	// Which localized string table a text lives in.
@@ -64,9 +66,12 @@ namespace ds
 			std::vector<Tagged>                                    tagged;
 			std::unordered_map<std::string_view, std::string_view> fix;  // second language -> game language
 			std::vector<Tagged>                                    fixTagged;
+			NearIndex                                              similar;     // lightly edited lines -> exact
+			NearIndex                                              similarFix;  // the same for fix
 		};
 
-		std::optional<std::string> MatchTagged(const std::vector<Tagged>& a_patterns, std::string_view a_text) const;
+		using NameMap = std::unordered_map<std::string_view, std::string_view>;
+		std::optional<std::string> MatchTagged(const std::vector<Tagged>& a_patterns, std::string_view a_text, const NameMap* a_names) const;
 		static bool                AddFix(Table& a_table, std::string_view a_second, std::string_view a_game);
 		std::size_t                LoadModTables();  // caller holds lock_
 

@@ -12,6 +12,7 @@ namespace ds::iface
 		WMap        g_originals;      // key, exactly as the game has it -> the game's own value
 		WMap        g_second;         // key -> second-language value
 		WMap        g_secondLower;    // lower-case key -> second-language value
+		WMap        g_byValue;        // the game's value -> second-language value
 		int         g_loadedLang{ -2 };
 		std::size_t g_lastSize{ 0 };
 
@@ -122,6 +123,7 @@ namespace ds::iface
 			LoadSecond(second);
 		}
 		const bool  on = Settings::Get().On(kInterface) && !g_second.empty();
+		g_byValue.clear();
 		std::size_t changed = 0;
 		auto&       map = tr->translator.translationMap;
 		for (auto& entry : map) {
@@ -142,6 +144,7 @@ namespace ds::iface
 				}
 				if (sec && !sec->empty() && *sec != original && sec->find(L'{') == std::wstring::npos) {
 					want = Combine(original, *sec);
+					g_byValue.try_emplace(original, *sec);
 				}
 			}
 			if (!cur || want != cur) {
@@ -151,6 +154,53 @@ namespace ds::iface
 		}
 		g_lastSize = map.size();
 		logger::info("Menu text: {} of {} entries changed", changed, g_lastSize);
+	}
+
+	std::optional<std::string> TranslateText(std::string_view a_game)
+	{
+		const auto wide = SKSE::stl::utf8_to_utf16(a_game);
+		if (!wide) {
+			return std::nullopt;
+		}
+		const auto it = g_byValue.find(*wide);
+		return it == g_byValue.end() ? std::nullopt : SKSE::stl::utf16_to_utf8(it->second);
+	}
+
+	std::string FontAdvice(int a_gameLang, int a_secondLang)
+	{
+		const auto lang = [](int a_i) { return a_i >= 0 && a_i < kLangCount ? kLangFiles[a_i] : std::string_view{}; };
+		const auto has = [&](std::string_view a_name) { return lang(a_gameLang) == a_name || lang(a_secondLang) == a_name; };
+		if (lang(a_secondLang) == "japanese" || lang(a_secondLang) == "chinese") {
+			return {};
+		}
+		// The game picks its font setup by language; a loose file overrides the one in the archive.
+		const auto game = lang(a_gameLang);
+		const auto suffix = game == "russian" ? "_ru"sv : game == "polish" ? "_pl"sv : game == "japanese" ? "_ja"sv : game == "chinese" ? "_cn"sv : ""sv;
+		const auto config = ReadDataFile(std::format("Interface/fontconfig{}.txt", suffix));
+		const std::string_view text = config ? std::string_view(*config) : std::string_view{};
+		const bool cyrillicFont = text.find("fonts_ru") != std::string_view::npos;
+		const bool polishFont = text.find("fonts_pl") != std::string_view::npos;
+		const bool accents = has("french") || has("german") || has("italian") || has("spanish") || has("polish");
+		if (has("russian")) {
+			if (!cyrillicFont) {
+				return "Russian needs the Cyrillic font, which isn't installed, so Russian text shows blank. "
+				       "Reinstall Dual Subtitles in your mod manager and choose \"English and Russian\".";
+			}
+			if (accents) {
+				return "No game font has both Russian and accented letters: e, n, u with accents show as Cyrillic "
+				       "letters (an accented e as a Russian i). Pair Russian with English for clean text.";
+			}
+			return {};
+		}
+		if (cyrillicFont) {
+			return "The Cyrillic font is installed, and it shows accented letters as Cyrillic ones (an accented e "
+			       "as a Russian i). Reinstall Dual Subtitles in your mod manager and choose the font for your languages.";
+		}
+		if (has("polish") && !polishFont) {
+			return "Polish needs the Polish font, so some Polish letters show blank. Reinstall Dual Subtitles in "
+			       "your mod manager and choose \"Polish\".";
+		}
+		return {};
 	}
 
 	void Refresh()

@@ -9,4 +9,11 @@ namespace ds::iface
 
 	// Re-applies if the game has added entries since the last Apply (plugin translation files).
 	void Refresh();
+
+	// The second-language text of a menu string, found by its game-language text ("ОК" -> "Ok").
+	std::optional<std::string> TranslateText(std::string_view a_game);
+
+	// Empty when the installed UI font can show both languages; otherwise what is wrong and how
+	// to fix it. The Cyrillic font draws accented Latin letters as Cyrillic ones (é as й).
+	std::string FontAdvice(int a_gameLang, int a_secondLang);
 }

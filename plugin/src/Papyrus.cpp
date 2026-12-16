@@ -90,7 +90,7 @@ namespace ds::papyrus
 			const int x = EffectiveSecondLanguage();
 			switch (static_cast<Mode>(a_mode)) {
 			case Mode::kGloss:
-				return Gloss::Get().Has(x, g);
+				return Settings::Get().glossOfGame ? Gloss::Get().Has(g, x) : Gloss::Get().Has(x, g);
 			case Mode::kWordForWord:
 				return Gloss::Get().Has(g, x);
 			default:
@@ -104,6 +104,36 @@ namespace ds::papyrus
 		{
 			Settings::Get().translationAbove = a_above;
 			Queue(false);
+		}
+
+		bool GetGlossOfGameLine(RE::StaticFunctionTag*) { return Settings::Get().glossOfGame; }
+
+		void SetGlossOfGameLine(RE::StaticFunctionTag*, bool a_on)
+		{
+			Settings::Get().glossOfGame = a_on;
+			Queue(false);
+		}
+
+		std::int32_t GetPauseKey(RE::StaticFunctionTag*) { return Settings::Get().pauseKey; }
+
+		void SetPauseKey(RE::StaticFunctionTag*, std::int32_t a_key)
+		{
+			Settings::Get().pauseKey = a_key > 0 && a_key < 256 ? a_key : 0;
+			Settings::Get().Save();
+		}
+
+		RE::BSFixedString GetFontAdvice(RE::StaticFunctionTag*)
+		{
+			return RE::BSFixedString(iface::FontAdvice(GameLanguage(), EffectiveSecondLanguage()).c_str());
+		}
+
+		bool GetDetailedLog(RE::StaticFunctionTag*) { return Settings::Get().detailedLog; }
+
+		void SetDetailedLog(RE::StaticFunctionTag*, bool a_on)
+		{
+			Settings::Get().detailedLog = a_on;
+			Settings::Get().Save();
+			logger::info("Detailed log {}", a_on ? "on" : "off");
 		}
 
 		std::int32_t GetCategoryCount(RE::StaticFunctionTag*) { return kCategoryCount; }
@@ -145,6 +175,13 @@ namespace ds::papyrus
 		a_vm->RegisterFunction("GetGameLanguage", cls, GetGameLanguage);
 		a_vm->RegisterFunction("GetSecondLanguage", cls, GetSecondLanguage);
 		a_vm->RegisterFunction("SetSecondLanguage", cls, SetSecondLanguage);
+		a_vm->RegisterFunction("GetFontAdvice", cls, GetFontAdvice);
+		a_vm->RegisterFunction("GetDetailedLog", cls, GetDetailedLog);
+		a_vm->RegisterFunction("SetDetailedLog", cls, SetDetailedLog);
+		a_vm->RegisterFunction("GetGlossOfGameLine", cls, GetGlossOfGameLine);
+		a_vm->RegisterFunction("SetGlossOfGameLine", cls, SetGlossOfGameLine);
+		a_vm->RegisterFunction("GetPauseKey", cls, GetPauseKey);
+		a_vm->RegisterFunction("SetPauseKey", cls, SetPauseKey);
 		a_vm->RegisterFunction("GetMode", cls, GetMode);
 		a_vm->RegisterFunction("SetMode", cls, SetMode);
 		a_vm->RegisterFunction("HasModeData", cls, HasModeData);

@@ -3,6 +3,7 @@ scriptname SKI_ConfigBase extends SKI_QuestBase
 ; The real script from SkyUI is used in game.
 int property OPTION_FLAG_NONE = 0x00 autoReadonly
 int property OPTION_FLAG_DISABLED = 0x01 autoReadonly
+int property OPTION_FLAG_WITH_UNMAP = 0x04 autoReadonly
 int property LEFT_TO_RIGHT = 1 autoReadonly
 int property TOP_TO_BOTTOM = 2 autoReadonly
 string property ModName auto
@@ -28,6 +29,13 @@ event OnOptionMenuOpen(int a_option)
 endEvent
 event OnOptionMenuAccept(int a_option, int a_index)
 endEvent
+event OnOptionKeyMapChange(int a_option, int a_keyCode, string a_conflictControl, string a_conflictName)
+endEvent
+int function AddKeyMapOption(string a_text, int a_keyCode, int a_flags = 0)
+	return 0
+endFunction
+function SetKeyMapOptionValue(int a_option, int a_keyCode, bool a_noUpdate = false)
+endFunction
 function ForcePageReset()
 endFunction
 function SetInfoText(string a_text)

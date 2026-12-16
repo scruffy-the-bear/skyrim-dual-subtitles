@@ -17,11 +17,14 @@ namespace ds::ui
 		using Post = std::function<void(RE::GFxFunctionHandler::Params&, Args&)>;
 		using Rewrite = void (*)(RE::GFxFunctionHandler::Params&, Args&, Storage&, Post&);
 
-		std::atomic<int> g_logBudget{ 60 };
+		// The first few texts of each kind go to the log, to see what the menus really send.
+		std::mutex                                   g_logLock;
+		std::unordered_map<std::string_view, int>    g_logCount;
 
 		void LogSample(std::string_view a_where, std::string_view a_text)
 		{
-			if (g_logBudget.fetch_sub(1) > 0) {
+			std::scoped_lock l(g_logLock);
+			if (++g_logCount[a_where] <= 10 || Settings::Get().detailedLog) {
 				logger::info("[{}] {}", a_where, a_text.substr(0, 240));
 			}
 		}
@@ -108,28 +111,84 @@ namespace ds::ui
 		}
 
 		// DialogueMenu.ShowDialogueText(text) -> SubtitleText as plain text; we switch it to HTML afterwards
+		// The dialogue window's subtitle grows downwards from a fixed top, so a long speech plus its
+		// translation can run off the bottom of the screen. Lift it just enough to stay visible, and
+		// put it back where the menu had it for the next line.
+		void KeepOnScreen(RE::GFxMovie* a_movie, RE::GFxValue& a_field)
+		{
+			RE::GFxValue top;
+			if (!a_field.GetMember("DualSubs_top", &top) || !top.IsNumber()) {
+				if (!a_field.GetMember("_y", &top) || !top.IsNumber()) {
+					return;
+				}
+				a_field.SetMember("DualSubs_top", top);
+			}
+			a_field.SetMember("_y", top);
+			RE::GFxValue height, parent;
+			if (!a_movie || !a_field.GetMember("_height", &height) || !height.IsNumber() || height.GetNumber() <= 0 ||
+				!a_field.GetMember("_parent", &parent) || !parent.IsObject()) {
+				return;
+			}
+			const auto toStage = [&](double a_y) -> std::optional<double> {
+				RE::GFxValue point;
+				a_movie->CreateObject(&point);
+				point.SetMember("x", RE::GFxValue(0.0));
+				point.SetMember("y", RE::GFxValue(a_y));
+				RE::GFxValue y;
+				if (!parent.Invoke("localToGlobal", nullptr, &point, 1) || !point.GetMember("y", &y) || !y.IsNumber()) {
+					return std::nullopt;
+				}
+				return y.GetNumber();
+			};
+			const double localTop = top.GetNumber();
+			const auto   stageTop = toStage(localTop);
+			const auto   stageBottom = toStage(localTop + height.GetNumber());
+			const auto   frame = static_cast<RE::GFxMovieView*>(a_movie)->GetVisibleFrameRect();  // menus are movie views
+			if (!stageTop || !stageBottom || *stageBottom <= *stageTop || frame.bottom <= frame.top) {
+				return;
+			}
+			const double limit = frame.bottom - (frame.bottom - frame.top) * 0.04;
+			if (*stageBottom > limit) {
+				const double scale = (*stageBottom - *stageTop) / height.GetNumber();
+				a_field.SetMember("_y", RE::GFxValue(localTop - (*stageBottom - limit) / scale));
+			}
+		}
+
 		void DialogueText(RE::GFxFunctionHandler::Params&, Args& a_args, Storage& a_st, Post& a_post)
 		{
 			if (auto t = StrArg(a_args, 0); t && Settings::Get().On(kSubtitles)) {
 				LogSample("dialogue", *t);
 				const std::string original(*t);
 				auto              plain = Spoken(original, Field::kPlain);
-				if (plain != original) {
-					a_post = HtmlInto("SubtitleText", Spoken(original, Field::kHtmlFromPlain));
-				}
+				std::string       html = plain != original ? Spoken(original, Field::kHtmlFromPlain) : std::string();
+				a_post = [html = std::move(html)](RE::GFxFunctionHandler::Params& a_params, Args&) {
+					RE::GFxValue field;
+					if (a_params.thisPtr && a_params.thisPtr->GetMember("SubtitleText", &field) && field.IsObject()) {
+						if (!html.empty()) {
+							SetHtml(field, html);
+						}
+						KeepOnScreen(a_params.movie, field);
+					}
+				};
 				SetStr(a_args[0], a_st, std::move(plain));
 			}
 		}
 
-		// Plain "Topic / Тема" text the topic list will show -> the same with the translation coloured.
+		// Game-language option text -> the same with the translation coloured, for the highlighted option.
 		std::mutex                                   g_topicLock;
 		std::unordered_map<std::string, std::string> g_topicHtml;
 
 		// DialogueMenu.PopulateDialogueLists(text, isNew, index, text, isNew, index, ...)
-		void Topics(RE::GFxFunctionHandler::Params&, Args& a_args, Storage& a_st, Post&)
+		// The options keep their game-language text, so the list is as long as without the mod;
+		// the highlighted option adds its translation (TopicEntry).
+		void Topics(RE::GFxFunctionHandler::Params& a_params, Args& a_args, Storage& a_st, Post&)
 		{
 			if (!Settings::Get().On(kTopics)) {
 				return;
+			}
+			RE::GFxValue list;
+			if (a_params.thisPtr && a_params.thisPtr->GetMember("TopicList", &list) && list.IsObject()) {
+				list.SetMember("DualSubs_layoutFor", RE::GFxValue(-1.0));  // a new list: lay out again
 			}
 			std::scoped_lock l(g_topicLock);
 			g_topicHtml.clear();
@@ -137,19 +196,35 @@ namespace ds::ui
 				if (auto t = StrArg(a_args, i)) {
 					LogSample("topic", *t);
 					const auto f = Translator::Get().Lookup(Kind::kStrings, *t);
-					auto       plain = Compose(f.game, f.second, Field::kName);
-					if (plain != *t) {
-						g_topicHtml[plain] = Compose(f.game, f.second, Field::kNameHtml);
+					auto       html = Compose(f.game, f.second, Field::kNameHtml);
+					if (f.second && html != HtmlEscape(f.game)) {
+						g_topicHtml[f.game] = std::move(html);
 					}
-					SetStr(a_args[i], a_st, std::move(plain));
+					if (f.game != *t) {
+						SetStr(a_args[i], a_st, f.game);  // a mod left it in the second language
+					}
 				}
 			}
 		}
 
-		// TopicList.SetEntryText(entryClip, entryObject): the list sets entryObject.text as plain text.
-		void TopicEntry(RE::GFxFunctionHandler::Params&, Args& a_args, Storage&, Post& a_post)
+		// Whether the list's highlighted option is this entry (dialogue entries carry topicIndex).
+		bool IsHighlighted(const RE::GFxValue& a_list, const RE::GFxValue& a_entry)
 		{
-			if (a_args.size() < 2 || !a_args[0].IsObject() || !a_args[1].IsObject()) {
+			RE::GFxValue selected, entries, entry, a, b;
+			if (!a_list.GetMember("iSelectedIndex", &selected) || !selected.IsNumber() || selected.GetNumber() < 0 ||
+				!a_list.GetMember("EntriesA", &entries) || !entries.IsArray() ||
+				!entries.GetElement(static_cast<std::uint32_t>(selected.GetNumber()), &entry) || !entry.IsObject()) {
+				return false;
+			}
+			return entry.GetMember("topicIndex", &a) && a_entry.GetMember("topicIndex", &b) && a.IsNumber() && b.IsNumber() &&
+			       a.GetNumber() == b.GetNumber();
+		}
+
+		// TopicList.SetEntryText(entryClip, entryObject): the list sets entryObject.text as plain text.
+		void TopicEntry(RE::GFxFunctionHandler::Params& a_params, Args& a_args, Storage&, Post& a_post)
+		{
+			if (a_args.size() < 2 || !a_args[0].IsObject() || !a_args[1].IsObject() || !a_params.thisPtr ||
+				!IsHighlighted(*a_params.thisPtr, a_args[1])) {
 				return;
 			}
 			RE::GFxValue text;
@@ -165,7 +240,7 @@ namespace ds::ui
 				}
 				html = it->second;
 			}
-			a_post = [html = std::move(html)](RE::GFxFunctionHandler::Params&, Args& a_args) {
+			a_post = [html = std::move(html)](RE::GFxFunctionHandler::Params& a_params, Args& a_args) {
 				RE::GFxValue field;
 				if (!a_args[0].GetMember("textField", &field) || !field.IsObject()) {
 					return;
@@ -187,6 +262,26 @@ namespace ds::ui
 					}
 				}
 				SetHtml(field, std::format("<font color='#{:06X}'>{}</font>", rgb, inner));
+
+				// The highlighted option is now taller: lay the list out again (once per highlight)
+				// so it pushes the options below it down, and scroll if it no longer fits.
+				auto&        list = *a_params.thisPtr;
+				RE::GFxValue selected, done;
+				if (!list.GetMember("iSelectedIndex", &selected) || !selected.IsNumber()) {
+					return;
+				}
+				if (list.GetMember("DualSubs_layoutFor", &done) && done.IsNumber() && done.GetNumber() == selected.GetNumber()) {
+					return;
+				}
+				list.SetMember("DualSubs_layoutFor", selected);
+				list.Invoke("UpdateList");
+				RE::GFxValue scroll, shown, maxScroll;
+				if (list.GetMember("iScrollPosition", &scroll) && list.GetMember("iListItemsShown", &shown) &&
+					list.GetMember("iMaxScrollPosition", &maxScroll) && scroll.IsNumber() && shown.IsNumber() && maxScroll.IsNumber() &&
+					selected.GetNumber() >= scroll.GetNumber() + shown.GetNumber() && scroll.GetNumber() < maxScroll.GetNumber()) {
+					const RE::GFxValue next(scroll.GetNumber() + 1);
+					list.Invoke("__set__scrollPosition", nullptr, &next, 1);
+				}
 			};
 		}
 
@@ -312,6 +407,88 @@ namespace ds::ui
 			}
 		}
 
+		// MessageBox.setupButtons(x, label, label, ...): SkyUI's popup buttons, set as HTML.
+		void Buttons(RE::GFxFunctionHandler::Params&, Args& a_args, Storage& a_st, Post&)
+		{
+			if (!Settings::Get().On(kMessages)) {
+				return;
+			}
+			for (std::size_t i = 1; i < a_args.size(); ++i) {
+				if (auto t = StrArg(a_args, i); t && *t != " " && !t->starts_with('$')) {
+					LogSample("button", *t);
+					auto f = Translator::Get().Lookup(Kind::kStrings, *t);
+					if (!f.second) {
+						f.second = iface::TranslateText(*t);  // "ОК" lives in the menu translation files
+					}
+					auto html = Compose(f.game, f.second, Field::kNameHtml);
+					if (html != HtmlEscape(*t)) {
+						SetStr(a_args[i], a_st, std::move(html));
+					}
+				}
+			}
+		}
+
+		// SkyUI's InventoryLists.SetCategoriesList(text, flag, dontHide, ...): item categories and
+		// magic schools, as the engine names them.
+		void ItemCategories(RE::GFxFunctionHandler::Params&, Args& a_args, Storage& a_st, Post&)
+		{
+			if (Settings::Get().On(kInterface)) {
+				ListNames(a_args, a_st, 3, "category");
+			}
+		}
+
+		// One effect or description text: whole, or else sentence by sentence (a potion with
+		// several effects strings their descriptions together).
+		std::optional<std::string> TranslateCardText(std::string_view a_text)
+		{
+			const auto& tr = Translator::Get();
+			if (auto f = tr.LookupAny(a_text); f.second) {
+				return Compose(f.game, f.second, Field::kHtmlBoth);
+			}
+			std::vector<std::string_view> parts;
+			std::size_t                   start = 0;
+			for (std::size_t i = 0; i + 1 < a_text.size(); ++i) {
+				if ((a_text[i] == '.' || a_text[i] == '!' || a_text[i] == '?') && a_text[i + 1] == ' ') {
+					parts.push_back(a_text.substr(start, i + 1 - start));
+					start = i + 2;
+				}
+			}
+			parts.push_back(a_text.substr(start));
+			if (parts.size() < 2) {
+				return std::nullopt;
+			}
+			std::string game, second;
+			bool        any = false;
+			for (auto p : parts) {
+				auto f = tr.LookupAny(p);
+				any = any || f.second.has_value();
+				game += (game.empty() ? "" : " ") + f.game;
+				second += (second.empty() ? "" : " ") + f.second.value_or(std::string(p));
+			}
+			return any ? std::optional(Compose(game, second, Field::kHtmlBoth)) : std::nullopt;
+		}
+
+		// ItemMenu.UpdateItemCardInfo(info): the item card's effects and book description (HTML).
+		template <Category C>
+		void ItemCard(RE::GFxFunctionHandler::Params&, Args& a_args, Storage& a_st, Post&)
+		{
+			if (!Settings::Get().On(C) || a_args.empty() || !a_args[0].IsObject()) {
+				return;
+			}
+			for (const char* member : { "effects", "description" }) {
+				RE::GFxValue v;
+				if (!a_args[0].GetMember(member, &v) || !v.IsString() || !v.GetString() || !*v.GetString()) {
+					continue;
+				}
+				const std::string_view text = v.GetString();
+				LogSample(member, text);
+				if (auto out = TranslateCardText(text)) {
+					a_st.push_back(std::move(*out));
+					a_args[0].SetMember(member, RE::GFxValue(a_st.back().c_str()));
+				}
+			}
+		}
+
 		class Wrapper : public RE::GFxFunctionHandler
 		{
 		public:
@@ -370,12 +547,24 @@ namespace ds::ui
 				"SetText", &DescriptionField<Kind::kDLStrings, kInterface> },
 			Target{ RE::JournalMenu::MENU_NAME, "_root.QuestJournalFader.Menu_mc.QuestsFader.Page_mc.DescriptionText",
 				"SetText", &DescriptionField<Kind::kDLStrings, kQuests> },
+			Target{ RE::MessageBoxMenu::MENU_NAME, "_root.MessageMenu", "setupButtons", &Buttons },
+			Target{ RE::InventoryMenu::MENU_NAME, "_root.Menu_mc", "UpdateItemCardInfo", &ItemCard<kItems> },
+			Target{ RE::BarterMenu::MENU_NAME, "_root.Menu_mc", "UpdateItemCardInfo", &ItemCard<kItems> },
+			Target{ RE::ContainerMenu::MENU_NAME, "_root.Menu_mc", "UpdateItemCardInfo", &ItemCard<kItems> },
+			Target{ RE::GiftMenu::MENU_NAME, "_root.Menu_mc", "UpdateItemCardInfo", &ItemCard<kItems> },
+			Target{ RE::MagicMenu::MENU_NAME, "_root.Menu_mc", "UpdateItemCardInfo", &ItemCard<kMagic> },
+			Target{ RE::InventoryMenu::MENU_NAME, "_root.Menu_mc.inventoryLists", "SetCategoriesList", &ItemCategories },
+			Target{ RE::BarterMenu::MENU_NAME, "_root.Menu_mc.inventoryLists", "SetCategoriesList", &ItemCategories },
+			Target{ RE::ContainerMenu::MENU_NAME, "_root.Menu_mc.inventoryLists", "SetCategoriesList", &ItemCategories },
+			Target{ RE::GiftMenu::MENU_NAME, "_root.Menu_mc.inventoryLists", "SetCategoriesList", &ItemCategories },
+			Target{ RE::MagicMenu::MENU_NAME, "_root.Menu_mc.inventoryLists", "SetCategoriesList", &ItemCategories },
 		};
 
-		constexpr std::array<std::string_view, 7> kMenus{
+		constexpr std::array<std::string_view, 12> kMenus{
 			RE::HUDMenu::MENU_NAME, RE::DialogueMenu::MENU_NAME, RE::BookMenu::MENU_NAME,
 			RE::LoadingMenu::MENU_NAME, RE::MessageBoxMenu::MENU_NAME, RE::RaceSexMenu::MENU_NAME,
-			RE::JournalMenu::MENU_NAME
+			RE::JournalMenu::MENU_NAME, RE::InventoryMenu::MENU_NAME, RE::BarterMenu::MENU_NAME,
+			RE::ContainerMenu::MENU_NAME, RE::GiftMenu::MENU_NAME, RE::MagicMenu::MENU_NAME
 		};
 
 		void InstallOn(std::string_view a_menu, RE::GFxMovieView* a_movie)

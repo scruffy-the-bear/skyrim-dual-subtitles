@@ -67,6 +67,12 @@ namespace ds
 					mode = static_cast<Mode>(std::clamp(std::stoi(val), 0, static_cast<int>(Mode::kCount) - 1));
 				} else if (key == "TranslationAbove") {
 					translationAbove = val == "1";
+				} else if (key == "GlossOfGameLine") {
+					glossOfGame = val == "1";
+				} else if (key == "DetailedLog") {
+					detailedLog = val == "1";
+				} else if (key == "PauseKey") {
+					pauseKey = std::clamp(std::stoi(val), 0, 255);
 				} else if (key == "Color" && IsHexColor(val)) {
 					color = val;
 				} else if (key == "GlossColor" && IsHexColor(val)) {
@@ -96,6 +102,9 @@ namespace ds
 		out << "SecondLanguage=" << (secondLang < 0 ? std::string("auto") : std::string(kLangFiles[secondLang])) << "\n";
 		out << "Mode=" << static_cast<int>(mode) << "\n";
 		out << "TranslationAbove=" << (translationAbove ? 1 : 0) << "\n";
+		out << "GlossOfGameLine=" << (glossOfGame ? 1 : 0) << " ; 0 = gloss the translation, 1 = gloss the game line\n";
+		out << "PauseKey=" << pauseKey << " ; DirectInput scan code, 0 = off\n";
+		out << "DetailedLog=" << (detailedLog ? 1 : 0) << " ; 1 = log every text, for bug reports\n";
 		out << "Color=" << color << "\n";
 		out << "GlossColor=" << glossColor << "\n";
 		for (int i = 0; i < kCategoryCount; ++i) {

@@ -110,21 +110,55 @@ namespace ds
 		}
 
 		// Splits "a <b> c <d>" into literals {"a ", " c ", ""} and tags {"b", "d"}.
+		// Length of a printf conversion at a_text[a_i] == '%' ("%s", "%d", "%.0f"), or 0.
+		std::size_t PrintfLen(std::string_view a_text, std::size_t a_i)
+		{
+			const auto  digit = [&](std::size_t j) { return j < a_text.size() && std::isdigit(static_cast<unsigned char>(a_text[j])); };
+			std::size_t j = a_i + 1;
+			while (j < a_text.size() && "-+0#"sv.find(a_text[j]) != std::string_view::npos) {
+				++j;
+			}
+			while (digit(j)) {
+				++j;
+			}
+			if (j < a_text.size() && a_text[j] == '.') {
+				if (!digit(++j)) {
+					return 0;
+				}
+				while (digit(j)) {
+					++j;
+				}
+			}
+			return j < a_text.size() && "sdiufxX"sv.find(a_text[j]) != std::string_view::npos ? j + 1 - a_i : 0;
+		}
+
+		// Splits text at its tags: <...> (tag body without the brackets) and printf conversions
+		// such as %s (kept with the %, which marks them as positional).
 		bool SplitTags(std::string_view a_text, std::vector<std::string_view>& a_lits, std::vector<std::string_view>& a_tags)
 		{
 			std::size_t pos = 0;
-			for (;;) {
-				const auto lt = a_text.find('<', pos);
-				if (lt == std::string_view::npos) {
-					break;
+			for (std::size_t i = 0; i < a_text.size();) {
+				if (a_text[i] == '<') {
+					const auto gt = a_text.find('>', i + 1);
+					if (gt != std::string_view::npos && a_text.find('<', i + 1) > gt) {
+						a_lits.push_back(a_text.substr(pos, i - pos));
+						a_tags.push_back(a_text.substr(i + 1, gt - i - 1));
+						pos = i = gt + 1;
+						continue;
+					}
+				} else if (a_text[i] == '%') {
+					if (i + 1 < a_text.size() && a_text[i + 1] == '%') {
+						i += 2;
+						continue;
+					}
+					if (const auto n = PrintfLen(a_text, i)) {
+						a_lits.push_back(a_text.substr(pos, i - pos));
+						a_tags.push_back(a_text.substr(i, n));
+						pos = i = i + n;
+						continue;
+					}
 				}
-				const auto gt = a_text.find('>', lt + 1);
-				if (gt == std::string_view::npos || a_text.find('<', lt + 1) < gt) {
-					break;
-				}
-				a_lits.push_back(a_text.substr(pos, lt - pos));
-				a_tags.push_back(a_text.substr(lt + 1, gt - lt - 1));
-				pos = gt + 1;
+				++i;
 			}
 			a_lits.push_back(a_text.substr(pos));
 			return !a_tags.empty();
@@ -134,6 +168,9 @@ namespace ds
 		// Anything else in angle brackets (<Laughter>, <NOT BOUND>, <font ...>) is ordinary text.
 		bool IsPlaceholder(std::string_view a_tag)
 		{
+			if (!a_tag.empty() && a_tag.front() == '%') {
+				return true;  // printf conversion
+			}
 			constexpr std::array<std::string_view, 8> kPrefixes{ "alias", "global=", "basename", "mag", "dur", "area", "token", "relationshiprank" };
 			for (auto p : kPrefixes) {
 				if (a_tag.size() >= p.size() && IEquals(a_tag.substr(0, p.size()), p)) {
@@ -222,6 +259,8 @@ namespace ds
 			t.tagged.clear();
 			t.fix.clear();
 			t.fixTagged.clear();
+			t.similar.Clear();
+			t.similarFix.Clear();
 		}
 		gameLang_ = a_gameLang;
 		secondLang_ = a_secondLang;
@@ -293,6 +332,10 @@ namespace ds
 			++files;
 		}
 		const auto fromMods = LoadModTables();
+		for (auto& t : tables_) {
+			t.similar.Build(t.exact);
+			t.similarFix.Build(t.fix);
+		}
 		ready_ = true;
 		std::size_t total = 0;
 		for (auto& t : tables_) {
@@ -371,7 +414,7 @@ namespace ds
 		return added;
 	}
 
-	std::optional<std::string> Translator::MatchTagged(const std::vector<Tagged>& a_patterns, std::string_view a_text) const
+	std::optional<std::string> Translator::MatchTagged(const std::vector<Tagged>& a_patterns, std::string_view a_text, const NameMap* a_names) const
 	{
 		for (const auto& t : a_patterns) {
 			const auto& first = t.lits.front();
@@ -413,19 +456,37 @@ namespace ds
 			std::vector<std::string_view> xl, xt;
 			SplitTags(t.target, xl, xt);
 			std::string out(xl[0]);
+			std::size_t printfSeen = 0;
 			for (std::size_t i = 0; i < xt.size(); ++i) {
 				bool replaced = false;
-				for (std::size_t j = 0; j < t.tags.size(); ++j) {
-					if (IEquals(t.tags[j], xt[i])) {
-						out += caps[j];
-						replaced = true;
-						break;
+				if (xt[i].starts_with('%')) {
+					// printf conversions go by position; a captured name (%s = "Health") is translated too
+					std::size_t k = 0;
+					for (std::size_t j = 0; j < t.tags.size() && !replaced; ++j) {
+						if (t.tags[j].starts_with('%') && k++ == printfSeen) {
+							const auto cap = TrimView(caps[j]);
+							const auto name = a_names ? a_names->find(cap) : NameMap::const_iterator{};
+							out += a_names && name != a_names->end() ? name->second : caps[j];
+							replaced = true;
+						}
 					}
-				}
-				if (!replaced) {
-					out += '<';
-					out += xt[i];
-					out += '>';
+					++printfSeen;
+					if (!replaced) {
+						out += xt[i];
+					}
+				} else {
+					for (std::size_t j = 0; j < t.tags.size(); ++j) {
+						if (IEquals(t.tags[j], xt[i])) {
+							out += caps[j];
+							replaced = true;
+							break;
+						}
+					}
+					if (!replaced) {
+						out += '<';
+						out += xt[i];
+						out += '>';
+					}
 				}
 				out += xl[i + 1];
 			}
@@ -448,7 +509,13 @@ namespace ds
 		if (const auto it = table.exact.find(key); it != table.exact.end()) {
 			return std::string(it->second);
 		}
-		return MatchTagged(table.tagged, key);
+		if (auto tagged = MatchTagged(table.tagged, key, &tables_[0].exact)) {
+			return tagged;
+		}
+		if (auto close = table.similar.Find(key)) {  // edited by a mod (the Unofficial Patch's typo fixes)
+			return std::string(*close);
+		}
+		return std::nullopt;
 	}
 
 	std::optional<std::string> Translator::TranslateAny(std::string_view a_text) const
@@ -488,7 +555,13 @@ namespace ds
 		if (const auto it = table.fix.find(key); it != table.fix.end()) {
 			return std::string(it->second);
 		}
-		return MatchTagged(table.fixTagged, key);
+		if (auto tagged = MatchTagged(table.fixTagged, key, &tables_[0].fix)) {
+			return tagged;
+		}
+		if (auto close = table.similarFix.Find(key)) {
+			return std::string(*close);
+		}
+		return std::nullopt;
 	}
 
 	Found Translator::Lookup(Kind a_kind, std::string_view a_text) const
